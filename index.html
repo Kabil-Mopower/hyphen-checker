@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hyphen Checker</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #1a1d24;
+    --border: #2a2f3a;
+    --text: #e6e9ef;
+    --muted: #8b93a3;
+    --accent: #4c8dff;
+    --ok: #34c759;
+    --bad: #ff5a5f;
+    --hl: #ffe600;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: var(--panel); border: 1px solid var(--border); color: var(--text); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .toggle {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--muted); cursor: pointer; user-select: none;
+    padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
+  }
+  .toggle input { accent-color: var(--accent); }
+  main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .summary {
+    display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 18px; min-width: 140px;
+  }
+  .stat .n { font-size: 26px; font-weight: 700; }
+  .stat .l { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat.bad .n { color: var(--bad); }
+  .stat.ok .n { color: var(--ok); }
+  .file {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; margin-bottom: 14px; overflow: hidden;
+  }
+  .file-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; cursor: pointer; gap: 12px;
+  }
+  .file-head:hover { background: rgba(255,255,255,0.02); }
+  .fname { font-weight: 600; word-break: break-all; }
+  .badge {
+    font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px;
+    white-space: nowrap;
+  }
+  .badge.ok { background: rgba(52,199,89,0.15); color: var(--ok); }
+  .badge.bad { background: rgba(255,90,95,0.15); color: var(--bad); }
+  .matches { border-top: 1px solid var(--border); }
+  .match {
+    padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 14px;
+  }
+  .match:last-child { border-bottom: none; }
+  .match { display: flex; gap: 12px; align-items: flex-start; }
+  .match .num {
+    flex: 0 0 auto; min-width: 24px; height: 24px; padding: 0 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(255,90,95,0.15); color: var(--bad);
+    border-radius: 6px; font-size: 12px; font-weight: 700;
+  }
+  .match .body { flex: 1 1 auto; min-width: 0; }
+  .match .fix { flex: 0 0 auto; margin-top: 2px; }
+  .match .fix input { width: 18px; height: 18px; accent-color: var(--ok); cursor: pointer; }
+  .match.fixed { background: rgba(52,199,89,0.10); }
+  .match.fixed .num { background: rgba(52,199,89,0.2); color: var(--ok); }
+  .match.fixed .txt { text-decoration: line-through; opacity: 0.6; }
+  .match.fixed mark { background: #9fe6ad; }
+  .match .ptag { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .match .txt { word-break: break-word; }
+  .file-head .caret { color: var(--muted); font-size: 12px; transition: transform 0.15s; }
+  .file.collapsed .caret { transform: rotate(-90deg); }
+  .file.collapsed .matches { display: none; }
+  .badge-wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  mark { background: var(--hl); color: #000; padding: 0 2px; border-radius: 3px; font-weight: 600; }
+  .empty { color: var(--muted); text-align: center; padding: 60px 20px; }
+  .hidden { display: none; }
+  .err { color: var(--bad); font-size: 13px; padding: 8px 16px; }
+  code { background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hyphen Checker</h1>
+  <div class="sub">Scan &lt;p&gt; tags in .html / .htm / .xhtml for hyphens without spaces (word-word, 190-190). Pattern: <code>\S-\S</code></div>
+  <div class="controls">
+    <button id="pickFolder">📁 Pick Folder</button>
+    <button id="pickFile">📄 Pick File</button>
+    <label class="toggle"><input type="checkbox" id="onlyIssues"> Show only files with issues</label>
+    <span id="status" class="sub" style="margin:0"></span>
+  </div>
+</header>
+<main>
+  <div id="summary" class="summary hidden"></div>
+  <div id="results"></div>
+  <div id="empty" class="empty">Pick a folder or file to start scanning.</div>
+</main>
+
+<script>
+const HYPHEN = /\S-\S/;
+const HYPHEN_G = /\S-\S/g;
+
+const els = {
+  pickFolder: document.getElementById('pickFolder'),
+  pickFile: document.getElementById('pickFile'),
+  onlyIssues: document.getElementById('onlyIssues'),
+  status: document.getElementById('status'),
+  summary: document.getElementById('summary'),
+  results: document.getElementById('results'),
+  empty: document.getElementById('empty'),
+};
+
+let scanData = []; // [{name, matches:[{pIndex, html}], count, error}]
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// Highlight all \S-\S matches in a plain-text string, return safe HTML.
+function highlight(text) {
+  let out = '';
+  let last = 0;
+  let m;
+  HYPHEN_G.lastIndex = 0;
+  while ((m = HYPHEN_G.exec(text)) !== null) {
+    out += escapeHtml(text.slice(last, m.index));
+    out += '<mark>' + escapeHtml(m[0]) + '</mark>';
+    last = m.index + m[0].length;
+    if (m.index === HYPHEN_G.lastIndex) HYPHEN_G.lastIndex++; // safety
+  }
+  out += escapeHtml(text.slice(last));
+  return out;
+}
+
+function scanHtml(name, htmlText) {
+  const result = { name, matches: [], count: 0, error: null };
+  try {
+    const isXhtml = /\.xhtml$/i.test(name);
+    let doc;
+    if (isXhtml) {
+      doc = new DOMParser().parseFromString(htmlText, 'application/xhtml+xml');
+      // XML parse error → silently fall back to HTML parser (no badge).
+      if (doc.querySelector('parsererror')) {
+        doc = new DOMParser().parseFromString(htmlText, 'text/html');
+      }
+    } else {
+      doc = new DOMParser().parseFromString(htmlText, 'text/html');
+    }
+    // Check <p> tags only.
+    const ps = doc.querySelectorAll('p');
+    ps.forEach((p, i) => {
+      const text = p.textContent || '';
+      if (HYPHEN.test(text)) {
+        const hits = text.match(HYPHEN_G) || [];
+        result.matches.push({ pIndex: i + 1, html: highlight(text) });
+        result.count += hits.length;
+      }
+    });
+  } catch (e) {
+    result.error = e.message;
+  }
+  return result;
+}
+
+function render() {
+  const onlyIssues = els.onlyIssues.checked;
+  els.empty.classList.add('hidden');
+
+  const totalFiles = scanData.length;
+  const filesWithIssues = scanData.filter(f => f.count > 0).length;
+  const totalIssues = scanData.reduce((a, f) => a + f.count, 0);
+
+  els.summary.classList.remove('hidden');
+  els.summary.innerHTML = `
+    <div class="stat"><div class="n">${totalFiles}</div><div class="l">Files Scanned</div></div>
+    <div class="stat ${totalIssues ? 'bad' : 'ok'}"><div class="n">${totalIssues}</div><div class="l">Total Issues</div></div>
+    <div class="stat ${filesWithIssues ? 'bad' : 'ok'}"><div class="n">${filesWithIssues}</div><div class="l">Files With Issues</div></div>
+  `;
+
+  const shown = onlyIssues ? scanData.filter(f => f.count > 0) : scanData;
+  if (!shown.length) {
+    els.results.innerHTML = '<div class="empty">No files to show.</div>';
+    return;
+  }
+
+  // Accordion always on. Files WITH errors expanded by default; 0-issue collapsed.
+  const accordion = true;
+
+  els.results.innerHTML = shown.map(f => {
+    const hasIssues = f.count > 0 || f.error;
+    const collapsed = accordion && !hasIssues;
+    const caret = accordion ? '<span class="caret">▼</span>' : '';
+    const toggle = accordion ? 'data-toggle="1"' : '';
+
+    if (f.error) {
+      return `<div class="file ${collapsed ? 'collapsed' : ''}">
+        <div class="file-head" ${toggle}>
+          <span class="fname">${caret} ${escapeHtml(f.name)}</span>
+          <span class="badge-wrap"><span class="badge bad">❌ ERROR</span></span>
+        </div>
+        <div class="matches"><div class="err">${escapeHtml(f.error)}</div></div>
+      </div>`;
+    }
+
+    if (f.count === 0) {
+      return `<div class="file ${collapsed ? 'collapsed' : ''}">
+        <div class="file-head" ${toggle}>
+          <span class="fname">${caret} ${escapeHtml(f.name)}</span>
+          <span class="badge-wrap"><span class="badge ok">✅ PASS</span></span>
+        </div>
+        <div class="matches"><div class="err" style="color:var(--muted)">No issues.</div></div>
+      </div>`;
+    }
+
+    // Number each error 1,2,3...
+    const matchesHtml = f.matches.map((m, i) =>
+      `<div class="match">
+        <span class="num">${i + 1}</span>
+        <div class="body">
+          <div class="ptag">&lt;p&gt; #${m.pIndex}</div>
+          <div class="txt">${m.html}</div>
+        </div>
+        <label class="fix" title="Mark fixed"><input type="checkbox"></label>
+      </div>`
+    ).join('');
+
+    return `<div class="file ${collapsed ? 'collapsed' : ''}">
+      <div class="file-head" ${toggle}>
+        <span class="fname">${caret} ${escapeHtml(f.name)}</span>
+        <span class="badge-wrap"><span class="badge bad">❌ ${f.count} issue${f.count > 1 ? 's' : ''} · ${f.matches.length} &lt;p&gt;</span></span>
+      </div>
+      <div class="matches">${matchesHtml}</div>
+    </div>`;
+  }).join('');
+
+  // Accordion toggle: click file head to expand/collapse.
+  els.results.querySelectorAll('.file-head[data-toggle]').forEach(h => {
+    h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed'));
+  });
+
+  // Fix checkbox: mark row green as resolved.
+  els.results.querySelectorAll('.match .fix input').forEach(cb => {
+    cb.addEventListener('change', () => {
+      cb.closest('.match').classList.toggle('fixed', cb.checked);
+    });
+  });
+}
+
+async function scanFileHandles(files) {
+  scanData = [];
+  els.status.textContent = `Scanning ${files.length} file(s)...`;
+  for (const f of files) {
+    try {
+      const file = await f.handle.getFile();
+      const text = await file.text();
+      scanData.push(scanHtml(f.name, text));
+    } catch (e) {
+      scanData.push({ name: f.name, matches: [], count: 0, error: e.message });
+    }
+  }
+  els.status.textContent = `Done. ${files.length} file(s) scanned.`;
+  render();
+}
+
+async function collectFromDir(dirHandle, prefix = '') {
+  const out = [];
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === 'file' && /\.(html?|xhtml)$/i.test(entry.name)) {
+      out.push({ name: prefix + entry.name, handle: entry });
+    } else if (entry.kind === 'directory') {
+      const sub = await collectFromDir(entry, prefix + entry.name + '/');
+      out.push(...sub);
+    }
+  }
+  return out;
+}
+
+els.pickFolder.addEventListener('click', async () => {
+  if (!window.showDirectoryPicker) return alert('File System Access API not supported. Use Chrome or Edge.');
+  try {
+    const dir = await window.showDirectoryPicker();
+    els.status.textContent = 'Reading folder...';
+    const files = await collectFromDir(dir);
+    if (!files.length) { els.status.textContent = 'No .html/.htm files found.'; return; }
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    await scanFileHandles(files);
+  } catch (e) {
+    if (e.name !== 'AbortError') els.status.textContent = 'Error: ' + e.message;
+  }
+});
+
+els.pickFile.addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) return alert('File System Access API not supported. Use Chrome or Edge.');
+  try {
+    const handles = await window.showOpenFilePicker({
+      multiple: true,
+      types: [{ description: 'HTML / XHTML', accept: {
+        'text/html': ['.html', '.htm'],
+        'application/xhtml+xml': ['.xhtml'],
+      } }],
+    });
+    const files = handles.map(h => ({ name: h.name, handle: h }));
+    await scanFileHandles(files);
+  } catch (e) {
+    if (e.name !== 'AbortError') els.status.textContent = 'Error: ' + e.message;
+  }
+});
+
+els.onlyIssues.addEventListener('change', () => { if (scanData.length) render(); });
+</script>
+</body>
+</html>
